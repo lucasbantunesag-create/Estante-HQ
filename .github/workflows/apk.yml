@@ -1,0 +1,26 @@
+name: apk
+on: [push, workflow_dispatch]
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: '17'}
+      - uses: gradle/actions/setup-gradle@v4
+        with: {gradle-version: '8.7'}
+      - run: |
+          unzip -o estante-hq-android.zip
+          A=app/src/main/assets
+          C=https://cdnjs.cloudflare.com/ajax/libs
+          curl -fsSL $C/jszip/3.10.1/jszip.min.js -o $A/jszip.min.js
+          curl -fsSL $C/pdf.js/3.11.174/pdf.min.js -o $A/pdf.min.js
+          curl -fsSL $C/pdf.js/3.11.174/pdf.worker.min.js -o $A/pdf.worker.min.js
+          npm i node-unrar-js@2.0.2 esbuild@0.23.1
+          npx esbuild node_modules/node-unrar-js/esm/index.js --bundle --format=iife --global-name=Unrar --external:fs --external:path --outfile=$A/rar.js
+          cp "$(find node_modules/node-unrar-js -name unrar.wasm | head -1)" $A/
+          gradle assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: EstanteHQ-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
