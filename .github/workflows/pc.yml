@@ -1,0 +1,60 @@
+name: pc
+on: [push, workflow_dispatch]
+jobs:
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: '20'}
+      - run: |
+          unzip -oj estante-hq-android.zip app/src/main/assets/index.html -d pc/www
+          mkdir -p pc/build
+          cp icone.png pc/build/icon.png || echo "sem icone.png"
+          cd pc
+          C=https://cdnjs.cloudflare.com/ajax/libs
+          curl -fsSL $C/jszip/3.10.1/jszip.min.js -o www/jszip.min.js
+          curl -fsSL $C/pdf.js/3.11.174/pdf.min.js -o www/pdf.min.js
+          curl -fsSL $C/pdf.js/3.11.174/pdf.worker.min.js -o www/pdf.worker.min.js
+          cat > package.json <<'EOF'
+          {"name":"estante-hq","version":"1.0.0","main":"main.js",
+           "build":{"appId":"br.estantehq","productName":"Estante HQ","files":["main.js","pc.js","www/**"]}}
+          EOF
+          cat > main.js <<'EOF'
+          const {app,BrowserWindow,protocol}=require('electron'),fs=require('fs'),path=require('path');
+          const T={'.html':'text/html; charset=utf-8','.js':'text/javascript','.wasm':'application/wasm'};
+          protocol.registerSchemesAsPrivileged([{scheme:'app',privileges:{standard:true,secure:true,supportFetchAPI:true}}]);
+          app.whenReady().then(()=>{
+            protocol.handle('app',r=>{const f=path.join(__dirname,'www',path.basename(new URL(r.url).pathname));
+              try{return new Response(fs.readFileSync(f),{headers:{'content-type':T[path.extname(f)]}})}catch{return new Response('',{status:404})}});
+            const w=new BrowserWindow({width:1200,height:820,backgroundColor:'#0c0b0e'});
+            w.removeMenu();
+            w.webContents.on('did-finish-load',()=>w.webContents.executeJavaScript(fs.readFileSync(path.join(__dirname,'pc.js'),'utf8')+';0'));
+            w.loadURL('app://local/index.html');
+          });
+          app.on('window-all-closed',()=>app.quit());
+          EOF
+          cat > pc.js <<'EOF'
+          window.App={tela:(o,cheia)=>{const p=cheia?document.documentElement.requestFullscreen():document.fullscreenElement&&document.exitFullscreen();p?.catch?.(()=>{})}};
+          addEventListener('keydown',e=>{
+            if(e.key=='F11')return document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();
+            if(e.key=='Escape')return back_();
+            if(!R||e.target.tagName=='INPUT')return;
+            const r=cf('rtl')=='1'?-1:1,d={ArrowRight:r,ArrowLeft:-r,PageDown:1,' ':1,PageUp:-1}[e.key];
+            if(d){e.preventDefault();go(R.i+d)}
+          });
+          document.head.insertAdjacentHTML('beforeend','<style>main{max-width:1200px}.g{grid-template-columns:repeat(auto-fill,minmax(160px,1fr))}.g.l{grid-template-columns:1fr}.fab{right:32px;bottom:32px}.hero .cv{width:170px}#st.v img{max-width:900px}</style>');
+          EOF
+          echo 'module.exports={}' > stub.js
+          npm i -D -E electron@31.7.7 electron-builder@24.13.3 node-unrar-js@2.0.2 esbuild@0.23.1
+          export MSYS_NO_PATHCONV=1
+          npx esbuild node_modules/node-unrar-js/esm/index.js --bundle --format=iife --global-name=Unrar --alias:fs=./stub.js --alias:path=./stub.js --define:import.meta.url='"app://local/rar.js"' --outfile=www/rar.js
+          cp "$(find node_modules/node-unrar-js -name unrar.wasm | head -1)" www/
+          npx electron-builder --win portable --publish never
+      - uses: actions/upload-artifact@v4
+        with:
+          name: EstanteHQ-PC
+          path: pc/dist/*.exe
