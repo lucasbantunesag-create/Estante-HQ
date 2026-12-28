@@ -12,7 +12,7 @@ jobs:
         with: {node-version: '20'}
       - run: |
           mkdir -p pc/www pc/build
-          unzip -oj estante-hq-android.zip app/src/main/assets/index.html -d pc/www
+          python -c "import zipfile;open('pc/www/index.html','wb').write(zipfile.ZipFile('estante-hq-android.zip').read('app/src/main/assets/index.html'))"
           cp icone.png pc/build/icon.png || echo "sem icone.png"
           cd pc
           C=https://cdnjs.cloudflare.com/ajax/libs
@@ -51,7 +51,7 @@ jobs:
           echo 'module.exports={}' > stub.js
           npm i -D -E electron@31.7.7 electron-builder@24.13.3 node-unrar-js@2.0.2 esbuild@0.23.1
           npx esbuild node_modules/node-unrar-js/esm/index.js --bundle --format=iife --global-name=Unrar --alias:fs=./stub.js --alias:path=./stub.js --define:import.meta.url=document.baseURI --outfile=www/rar.js
-          cp "$(find node_modules/node-unrar-js -name unrar.wasm | head -1)" www/
+          python -c "import glob,shutil;shutil.copy(glob.glob('node_modules/node-unrar-js/**/unrar.wasm',recursive=True)[0],'www/')"
           npx electron-builder --win portable --publish never
       - uses: actions/upload-artifact@v4
         with:
